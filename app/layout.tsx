@@ -24,7 +24,8 @@ export default function RootLayout({
           <Sidebar />
           
           {/* Konten Halaman */}
-          <main className="flex-1 overflow-y-auto pb-20 md:pb-0">
+          {/* KUNCI PERBAIKAN: Ditambahkan md:ml-64 di sini */}
+          <main className="flex-1 overflow-y-auto pb-20 md:pb-0 md:ml-64">
             {children}
           </main>
 

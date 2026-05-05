@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link';
-import { LayoutDashboard, TrendingDown, TrendingUp, Wallet, CreditCard, FileText, ArrowRightLeft } from 'lucide-react';
+import { LayoutDashboard, TrendingDown, TrendingUp, Wallet, CreditCard, FileText, ArrowRightLeft, Scale } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 
 export default function Sidebar() {
@@ -13,12 +13,13 @@ export default function Sidebar() {
     { name: 'Pengeluaran', icon: TrendingDown, href: '/pengeluaran' },
     { name: 'Aset', icon: Wallet, href: '/aset' },
     { name: 'Hutang & Piutang', icon: ArrowRightLeft, href: '/hutang-piutang' },
+    { name: 'Langganan', icon: CreditCard, href: '/langganan' }, // <-- Menu Langganan ditambahkan di sini
     { name: 'Arus Kas', icon: FileText, href: '/arus-kas' },
-    { name: 'Neraca', icon: CreditCard, href: '/neraca' },
+    { name: 'Neraca', icon: Scale, href: '/neraca' }, // <-- Ikon Neraca diubah menjadi Scale
   ];
 
   return (
-    <aside className="hidden md:flex flex-col w-64 bg-slate-900 text-white min-h-screen p-4 fixed left-0 top-0">
+    <aside className="hidden md:flex flex-col w-64 bg-slate-900 text-white min-h-screen p-4 fixed left-0 top-0 z-40">
       <div className="text-2xl font-bold mb-8 text-center border-b border-slate-700 pb-4 mt-4">
         KeuanganKu
       </div>

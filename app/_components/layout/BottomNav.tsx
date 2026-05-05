@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, TrendingUp, TrendingDown, Wallet, Menu, X, ArrowRightLeft, FileText, CreditCard } from 'lucide-react';
+import { LayoutDashboard, TrendingUp, TrendingDown, Wallet, Menu, X, ArrowRightLeft, FileText, CreditCard, Scale } from 'lucide-react';
 
 export default function BottomNav() {
   const pathname = usePathname();
@@ -12,8 +12,9 @@ export default function BottomNav() {
   // Menu tambahan yang akan disembunyikan di dalam Pop-up
   const extraMenus = [
     { name: 'Hutang & Piutang', icon: ArrowRightLeft, href: '/hutang-piutang' },
+    { name: 'Langganan', icon: CreditCard, href: '/langganan' }, // Menu Langganan ditambahkan
     { name: 'Arus Kas', icon: FileText, href: '/arus-kas' },
-    { name: 'Neraca', icon: CreditCard, href: '/neraca' },
+    { name: 'Neraca', icon: Scale, href: '/neraca' }, // Ikon Neraca diubah menjadi Scale
   ];
 
   return (

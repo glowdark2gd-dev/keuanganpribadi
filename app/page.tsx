@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { createClient } from './_utils/supabase/client'
 import { useRouter } from 'next/navigation'
-import { Wallet, TrendingUp, TrendingDown, ArrowRightLeft, CalendarClock, AlertCircle } from 'lucide-react'
+import { Wallet, TrendingUp, TrendingDown, ArrowRightLeft, CalendarClock, AlertCircle, ShieldCheck, Activity, AlertOctagon, CreditCard } from 'lucide-react'
 
 export default function Dashboard() {
   const [loading, setLoading] = useState(true)
@@ -11,11 +11,15 @@ export default function Dashboard() {
     saldo: 0,
     pemasukan: 0,
     pengeluaran: 0,
-    hutang: 0
+    hutang: 0,
+    totalCicilanPerBulan: 0,
+    avgBelanjaHarian: 0,
+    totalLanggananPerBulan: 0
   })
   
-  // State untuk menyimpan daftar hutang terdekat
+  // State untuk menyimpan daftar hutang & langganan terdekat
   const [upcomingDebts, setUpcomingDebts] = useState<any[]>([])
+  const [subsReminders, setSubsReminders] = useState<any[]>([])
   
   const router = useRouter()
   const supabase = createClient()
@@ -39,7 +43,7 @@ export default function Dashboard() {
       // 2. Ambil data Transaksi (Pemasukan & Pengeluaran)
       const { data: transactions } = await supabase
         .from('transactions')
-        .select('amount, type')
+        .select('amount, type, category')
         .eq('user_id', user.id)
 
       // 3. Ambil data Hutang & Piutang (TERMASUK due_date, total_installments, paid_installments)
@@ -57,19 +61,43 @@ export default function Dashboard() {
         `)
         .eq('debts_receivables.user_id', user.id)
 
+      // 5. Ambil data Langganan
+      const { data: subs } = await supabase
+        .from('subscriptions')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('billing_date', { ascending: true })
+
       // Inisialisasi variabel perhitungan
       let totalMasuk = 0
       let totalKeluar = 0
       let sisaHutang = 0
       let totalBayarHutang = 0
       let totalTerimaPiutang = 0
+      
+      let akumulasiCicilanPerBulan = 0
+      let totalBelanjaRumahBulanIni = 0
+      let totalSubs = 0
 
-      // Hitung total dari transaksi biasa
+      // Hitung total dari transaksi biasa dan ambil data Belanja Rumah
       if (transactions) {
         transactions.forEach(trx => {
-          if (trx.type === 'pemasukan') totalMasuk += Number(trx.amount)
-          if (trx.type === 'pengeluaran') totalKeluar += Number(trx.amount)
+          const nominal = Number(trx.amount)
+          if (trx.type === 'pemasukan') totalMasuk += nominal
+          if (trx.type === 'pengeluaran') {
+            totalKeluar += nominal
+            // Kumpulkan total belanja rumah untuk dihitung rata-rata hariannya
+            if (trx.category === 'Belanja Rumah') {
+                totalBelanjaRumahBulanIni += nominal
+            }
+          }
         })
+      }
+
+      // Kumpulkan data langganan
+      if (subs) {
+        subs.forEach(s => totalSubs += Number(s.amount))
+        setSubsReminders(subs)
       }
 
       let nearestDebts: any[] = []
@@ -79,6 +107,7 @@ export default function Dashboard() {
         debtsReceivables.forEach(item => {
           if (item.type === 'hutang' && item.status === 'belum_lunas') {
              sisaHutang += Number(item.total_amount)
+             akumulasiCicilanPerBulan += (Number(item.total_amount) / Number(item.total_installments))
              
              // Karena due_date dari Supabase sudah dikalkulasi maju/mundur saat bayar/hapus
              if (item.due_date) {
@@ -117,15 +146,18 @@ export default function Dashboard() {
       nearestDebts.sort((a, b) => a.days_left - b.days_left)
       setUpcomingDebts(nearestDebts.slice(0, 3)) // Tampilkan maksimal 3 terdekat
 
-      // 5. Kalkulasi Saldo Akhir
+      // 6. Kalkulasi Saldo Akhir
       const saldoAkhir = totalMasuk - totalKeluar + totalTerimaPiutang - totalBayarHutang
 
-      // 6. Simpan ke state
+      // 7. Simpan ke state
       setData({
         saldo: saldoAkhir,
         pemasukan: totalMasuk,
         pengeluaran: totalKeluar,
-        hutang: sisaHutang < 0 ? 0 : sisaHutang 
+        hutang: sisaHutang < 0 ? 0 : sisaHutang,
+        totalCicilanPerBulan: akumulasiCicilanPerBulan,
+        avgBelanjaHarian: totalBelanjaRumahBulanIni / 30, // Rata-rata dari sebulan
+        totalLanggananPerBulan: totalSubs
       })
       
       setLoading(false)
@@ -142,6 +174,34 @@ export default function Dashboard() {
     }).format(angka)
   }
 
+  // ==========================================
+  // LOGIKA KESEHATAN FINANSIAL & TIPS DINAMIS
+  // ==========================================
+  const getFinancialHealth = () => {
+    const { saldo, hutang, totalCicilanPerBulan, avgBelanjaHarian, totalLanggananPerBulan } = data;
+    
+    // RUMUS: (Cicilan Harian + Belanja Rumah Harian + Langganan Harian) + 30% Save
+    const cicilanHarian = totalCicilanPerBulan / 30;
+    const langgananHarian = totalLanggananPerBulan / 30;
+    const totalBebanHarian = cicilanHarian + avgBelanjaHarian + langgananHarian;
+    const tabunganHarian = totalBebanHarian * 0.30; 
+    const targetPemasukanHarian = totalBebanHarian + tabunganHarian;
+
+    let ratio = saldo > 0 ? (hutang / saldo) * 100 : (hutang > 0 ? 100 : 0);
+
+    const tipText = `Dari data keuangan Anda, Anda memiliki rasio hutang ${ratio.toFixed(1)}% dari saldo kas saat ini. Target pemasukan minimum yang Anda butuhkan adalah ${formatRupiah(targetPemasukanHarian)} per hari. Angka ini mencakup cicilan hutang, rata-rata belanja rumah (${formatRupiah(avgBelanjaHarian)}/hari), tagihan langganan (${formatRupiah(langgananHarian)}/hari), serta alokasi tabungan sebesar 30%. Hindari hutang berlebih agar hidup lebih nyaman.`;
+
+    const statusMap = [
+      { cond: ratio === 0, status: 'Sangat Sehat', color: 'bg-green-50 border-green-200 text-green-800', icon: <ShieldCheck size={28} className="text-green-600" /> },
+      { cond: ratio <= 10, status: 'Sehat', color: 'bg-blue-50 border-blue-200 text-blue-800', icon: <Activity size={28} className="text-blue-600" /> },
+      { cond: ratio <= 30, status: 'Tidak Sehat', color: 'bg-yellow-50 border-yellow-300 text-yellow-800', icon: <AlertCircle size={28} className="text-yellow-600" /> },
+      { cond: true, status: 'Collapse', color: 'bg-red-50 border-red-200 text-red-800', icon: <AlertOctagon size={28} className="text-red-600" /> }
+    ];
+
+    const currentStatus = statusMap.find(s => s.cond)!;
+    return { ...currentStatus, tip: tipText };
+  };
+
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center p-8">
@@ -151,8 +211,10 @@ export default function Dashboard() {
     )
   }
 
+  const healthData = getFinancialHealth();
+
   return (
-    <div className="p-4 md:p-8">
+    <div className="p-4 md:p-8 pb-24 md:pb-8">
       {/* HEADER DENGAN TANGGAL HARI INI */}
       <div className="flex flex-col md:flex-row justify-between md:items-end mb-6 gap-2">
         <h1 className="text-2xl font-bold text-gray-800">Dashboard Keuangan</h1>
@@ -162,8 +224,8 @@ export default function Dashboard() {
         </div>
       </div>
       
+      {/* KARTU RINGKASAN */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        
         <div className="bg-blue-600 text-white rounded-xl p-6 shadow-sm">
           <div className="flex justify-between items-start">
             <div>
@@ -211,13 +273,47 @@ export default function Dashboard() {
             </div>
           </div>
         </div>
+      </div>
 
+      {/* INDIKATOR KESEHATAN FINANSIAL */}
+      <div className={`mb-8 p-6 rounded-2xl border shadow-sm flex flex-col md:flex-row items-start gap-5 ${healthData.color}`}>
+        <div className="p-3 bg-white/70 rounded-2xl shrink-0 shadow-sm">{healthData.icon}</div>
+        <div className="flex-1">
+          <h2 className="text-lg font-bold mb-2 text-gray-800">Status: {healthData.status}</h2>
+          <p className="text-sm font-medium leading-relaxed text-justify opacity-90 text-gray-700">
+            {healthData.tip}
+          </p>
+        </div>
       </div>
       
-      {/* PENGINGAT JATUH TEMPO */}
+      {/* PENGINGAT LANGGANAN RUTIN */}
+      <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+        <CreditCard size={20} className="text-blue-500" /> 
+        Tagihan Langganan Bulan Ini
+      </h2>
+      
+      {subsReminders.length === 0 ? (
+        <div className="bg-white border border-gray-200 rounded-xl p-6 text-center text-gray-500 shadow-sm mb-8">
+          <p>Belum ada langganan yang dicatat.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+          {subsReminders.map(sub => (
+            <div key={sub.id} className="bg-white p-4 rounded-xl border flex justify-between items-center shadow-sm border-l-4 border-l-blue-500 hover:bg-gray-50 transition">
+              <div>
+                <p className="text-sm font-bold text-gray-700">{sub.name}</p>
+                <p className="text-xs text-gray-400 mt-1">Tiap tanggal {sub.billing_date}</p>
+              </div>
+              <p className="font-bold text-blue-600 text-sm">{formatRupiah(sub.amount)}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* PENGINGAT JATUH TEMPO HUTANG */}
       <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
         <AlertCircle size={20} className="text-orange-500" /> 
-        Pengingat Cicilan Terdekat
+        Pengingat Cicilan Hutang Terdekat
       </h2>
       
       {upcomingDebts.length === 0 ? (
