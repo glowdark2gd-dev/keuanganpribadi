@@ -1,7 +1,12 @@
+'use client'
+
 import Link from 'next/link';
 import { LayoutDashboard, TrendingDown, TrendingUp, Wallet, CreditCard, FileText, ArrowRightLeft } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 
 export default function Sidebar() {
+  const pathname = usePathname();
+  
   const menuItems = [
     { name: 'Dashboard', icon: LayoutDashboard, href: '/' },
     { name: 'Pemasukan', icon: TrendingUp, href: '/pemasukan' },
@@ -13,17 +18,26 @@ export default function Sidebar() {
   ];
 
   return (
-    <aside className="hidden md:flex flex-col w-64 bg-slate-900 text-white min-h-screen p-4">
-      <div className="text-2xl font-bold mb-8 text-center border-b border-slate-700 pb-4">
+    <aside className="hidden md:flex flex-col w-64 bg-slate-900 text-white min-h-screen p-4 fixed left-0 top-0">
+      <div className="text-2xl font-bold mb-8 text-center border-b border-slate-700 pb-4 mt-4">
         KeuanganKu
       </div>
       <nav className="flex flex-col gap-2">
-        {menuItems.map((item) => (
-          <Link key={item.name} href={item.href} className="flex items-center gap-3 p-3 rounded-lg hover:bg-slate-800 transition-colors">
-            <item.icon size={20} />
-            <span>{item.name}</span>
-          </Link>
-        ))}
+        {menuItems.map((item) => {
+          const isActive = pathname === item.href;
+          return (
+            <Link 
+              key={item.name} 
+              href={item.href} 
+              className={`flex items-center gap-3 p-3 rounded-lg transition-colors ${
+                isActive ? 'bg-blue-600 text-white' : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              <item.icon size={20} />
+              <span>{item.name}</span>
+            </Link>
+          )
+        })}
       </nav>
     </aside>
   );
