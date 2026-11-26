@@ -11,6 +11,15 @@ type FamilyNik = {
   created_at: string
 }
 
+function getErrorMessage(error: unknown) {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'object' && error !== null && 'message' in error &&
+      typeof error.message === 'string') {
+    return error.message
+  }
+  return 'Terjadi kesalahan yang tidak dapat dikenali. Silakan coba lagi.'
+}
+
 export default function AkunPage() {
   const supabase = createClient()
   const router = useRouter()
@@ -103,6 +112,12 @@ export default function AkunPage() {
         if (insertError.code === '23505') {
           throw new Error('NIK tersebut sudah digunakan oleh akun atau keluarga lain.')
         }
+        if (insertError.code === '42P01' || insertError.code === 'PGRST205') {
+          throw new Error('Tabel NIK keluarga belum tersedia. Jalankan migrasi 20261126140000_add_family_nik_aliases.sql di Supabase.')
+        }
+        if (insertError.code === '42501') {
+          throw new Error(`Akses database ditolak. Pastikan migrasi NIK keluarga dan kebijakan RLS sudah dijalankan. ${insertError.message}`)
+        }
         throw insertError
       }
 
@@ -110,7 +125,7 @@ export default function AkunPage() {
       setNotice('NIK keluarga berhasil ditambahkan. Anggota dapat masuk menggunakan NIK tersebut dan password akun utama.')
       setFamilyNiks((current) => [...current, insertedFamilyNik])
     } catch (cause) {
-      setError(`Gagal menambahkan NIK keluarga: ${cause instanceof Error ? cause.message : 'Kesalahan tidak diketahui.'}`)
+      setError(`Gagal menambahkan NIK keluarga: ${getErrorMessage(cause)}`)
     } finally {
       setProcessing(false)
     }

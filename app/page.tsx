@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from './_utils/supabase/client'
+import { calculatePaidInstallments } from './_utils/debt-progress'
 import { useRouter } from 'next/navigation'
 import { Wallet, TrendingUp, TrendingDown, ArrowRightLeft, CalendarClock, AlertCircle, ShieldCheck, Activity, AlertOctagon, CreditCard } from 'lucide-react'
 
@@ -57,7 +58,7 @@ export default function Dashboard() {
         .from('installment_payments')
         .select(`
           amount,
-          debts_receivables!inner(type, user_id)
+          debts_receivables!inner(id, type, user_id)
         `)
         .eq('debts_receivables.user_id', user.id)
 
@@ -68,7 +69,7 @@ export default function Dashboard() {
         .eq('user_id', user.id)
         .order('billing_date', { ascending: true })
 
-      // Inisialisasi variabel perhitungan
+      // Total kartu dan saldo memakai arus kas yang benar-benar terjadi.
       let totalMasuk = 0
       let totalKeluar = 0
       let sisaHutang = 0
@@ -100,61 +101,80 @@ export default function Dashboard() {
         setSubsReminders(subs)
       }
 
-      let nearestDebts: any[] = []
+      const nearestDebts: any[] = []
 
-      // Hitung sisa hutang dan list pengingat
-      if (debtsReceivables) {
-        debtsReceivables.forEach(item => {
-          if (item.type === 'hutang' && item.status === 'belum_lunas') {
-             sisaHutang += Number(item.total_amount)
-             akumulasiCicilanPerBulan += (Number(item.total_amount) / Number(item.total_installments))
-             
-             // Karena due_date dari Supabase sudah dikalkulasi maju/mundur saat bayar/hapus
-             if (item.due_date) {
-               const now = new Date()
-               now.setHours(0,0,0,0)
-               const targetDate = new Date(item.due_date)
-               targetDate.setHours(0,0,0,0)
-               
-               const diffTime = targetDate.getTime() - now.getTime()
-               const daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+      const paymentsByDebt = new Map<string, { amount: number }[]>()
 
-               nearestDebts.push({
-                 ...item,
-                 days_left: daysLeft
-               })
-             }
-          }
-        })
-      }
-
-      // Hitung arus kas dari cicilan
+      // Hitung arus kas cicilan sekaligus kumpulkan pembayaran per hutang.
       if (installments) {
         installments.forEach(inst => {
           const parentData = inst.debts_receivables as any;
+          const amount = Number(inst.amount)
+          const debtPayments = paymentsByDebt.get(parentData.id) || []
+          debtPayments.push({ amount })
+          paymentsByDebt.set(parentData.id, debtPayments)
+
           if (parentData.type === 'hutang') {
-            totalBayarHutang += Number(inst.amount) 
-            sisaHutang -= Number(inst.amount) 
+            totalBayarHutang += amount
           }
           if (parentData.type === 'piutang') {
-            totalTerimaPiutang += Number(inst.amount) 
+            totalTerimaPiutang += amount
           }
         })
       }
+
+      // Sisa hutang dihitung per tagihan agar cicilan lunas tidak mengurangi
+      // tagihan lain dan status lama di database tidak memengaruhi saldo.
+      if (debtsReceivables) {
+        debtsReceivables.forEach(item => {
+          if (item.type !== 'hutang') return
+
+          const totalAmount = Number(item.total_amount)
+          const totalInstallments = Number(item.total_installments)
+          const payments = paymentsByDebt.get(item.id) || []
+          const paidAmount = payments.reduce((sum, payment) => sum + payment.amount, 0)
+          const remainingAmount = Math.max(0, totalAmount - paidAmount)
+          if (remainingAmount === 0) return
+
+          sisaHutang += remainingAmount
+          const paidInstallments = calculatePaidInstallments(totalAmount, totalInstallments, payments)
+          const remainingInstallments = Math.max(1, totalInstallments - paidInstallments)
+          akumulasiCicilanPerBulan += remainingAmount / remainingInstallments
+
+          if (item.due_date) {
+            const now = new Date()
+            now.setHours(0, 0, 0, 0)
+            const targetDate = new Date(`${item.due_date}T00:00:00`)
+            const diffTime = targetDate.getTime() - now.getTime()
+            const daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+
+            nearestDebts.push({
+              ...item,
+              remaining_amount: remainingAmount,
+              paid_installments: paidInstallments,
+              days_left: daysLeft
+            })
+          }
+        })
+      }
+
+      // Pembayaran/ penerimaan cicilan ikut masuk total kas masuk/keluar.
+      totalMasuk += totalTerimaPiutang
+      totalKeluar += totalBayarHutang
 
       // Urutkan hutang terdekat berdasarkan sisa hari (yang paling sedikit / minus di atas)
       nearestDebts.sort((a, b) => a.days_left - b.days_left)
       setUpcomingDebts(nearestDebts.slice(0, 3)) // Tampilkan maksimal 3 terdekat
 
       // 6. Kalkulasi Saldo Akhir
-      const saldoAkhir = totalMasuk - totalKeluar + totalTerimaPiutang - totalBayarHutang
+      const saldoAkhir = totalMasuk - totalKeluar
 
       // 7. Simpan ke state
       setData({
         saldo: saldoAkhir,
         pemasukan: totalMasuk,
         pengeluaran: totalKeluar,
-        hutang: sisaHutang < 0 ? 0 : sisaHutang,
+        hutang: sisaHutang,
         totalCicilanPerBulan: akumulasiCicilanPerBulan,
         avgBelanjaHarian: totalBelanjaRumahBulanIni / 30, // Rata-rata dari sebulan
         totalLanggananPerBulan: totalSubs
@@ -323,7 +343,7 @@ export default function Dashboard() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {upcomingDebts.map(debt => {
-            const nominalPerBulan = Math.round(debt.total_amount / debt.total_installments);
+            const nominalPerBulan = Math.round(debt.remaining_amount / Math.max(1, debt.total_installments - debt.paid_installments));
             
             let statusWarna = "bg-green-50 text-green-700 border-green-200"
             let teksWaktu = `${debt.days_left} hari lagi`
