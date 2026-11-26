@@ -22,6 +22,16 @@ export default function LoginPage() {
 
     try {
       if (isLogin) {
+        const { error: primaryLoginError } = await supabase.auth.signInWithPassword({
+          email: dummyEmail,
+          password
+        })
+        if (!primaryLoginError) {
+          router.push('/')
+          router.refresh()
+          return
+        }
+
         const response = await fetch('/api/auth/family-login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
