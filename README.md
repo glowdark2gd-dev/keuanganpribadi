@@ -29,8 +29,10 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
+## Aset yang Dimiliki
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Jalankan SQL di `supabase/migrations/20261126111700_create_assets.sql` pada SQL Editor proyek Supabase sebelum menggunakan halaman Aset. Migrasi ini membuat tabel aset dan kebijakan Row Level Security agar setiap pengguna hanya dapat mengakses aset miliknya sendiri.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Deploy on Netlify
+
+Proyek ini sudah menggunakan `netlify.toml` dan plugin Next.js Netlify. Hubungkan repository ini ke Netlify, lalu atur environment variable `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` pada pengaturan site sebelum deploy.

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '../../_utils/supabase/client'
+import { calculatePaidInstallments } from '../../_utils/debt-progress'
 import { CheckSquare, X, List, Pencil, Trash2 } from 'lucide-react'
 import Modal from '../ui/Modal'
 
@@ -105,6 +106,11 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
     try {
       const currentSisa = getSisa(targetData.total_amount, targetData.installment_payments)
       const newStatus = currentSisa <= 0 ? 'lunas' : 'belum_lunas'
+      const paidInstallments = calculatePaidInstallments(
+        Number(targetData.total_amount),
+        Number(targetData.total_installments),
+        targetData.installment_payments || []
+      )
 
       const { error } = await supabase.from('debts_receivables')
         .update({
@@ -113,6 +119,7 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
           total_amount: Number(targetData.total_amount),
           total_installments: Number(targetData.total_installments),
           due_date: targetData.due_date,
+          paid_installments: paidInstallments,
           status: newStatus
         }).eq('id', targetData.id)
 
@@ -165,6 +172,9 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
       const adminFee = Number(paymentAdmin || 0)
       const currentSisa = getSisa(targetData.total_amount, targetData.installment_payments)
 
+      if (!Number.isFinite(amountToPay) || amountToPay <= 0) {
+        throw new Error('Nominal pembayaran harus lebih dari 0.')
+      }
       if (amountToPay > currentSisa) throw new Error('Nominal bayar pokok melebihi sisa tagihan!')
 
       const { error: insertError } = await supabase.from('installment_payments').insert([{
@@ -184,9 +194,14 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
       // LOGIKA JATUH TEMPO OTOMATIS MAJU 1 BULAN
       const isLunas = amountToPay === currentSisa
       const nextDueDate = targetData.due_date ? addOneMonth(targetData.due_date) : null
+      const paidInstallments = calculatePaidInstallments(
+        Number(targetData.total_amount),
+        Number(targetData.total_installments),
+        [...(targetData.installment_payments || []), { amount: amountToPay }]
+      )
 
       const { error: updateError } = await supabase.from('debts_receivables').update({
-        paid_installments: targetData.paid_installments + 1,
+        paid_installments: paidInstallments,
         status: isLunas ? 'lunas' : 'belum_lunas',
         due_date: isLunas ? targetData.due_date : nextDueDate // Jangan maju bulan jika sudah lunas
       }).eq('id', targetData.id)
@@ -213,14 +228,33 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
     try {
       const totalTanpaIni = getSisa(parent.total_amount, parent.installment_payments) + Number(payment.amount)
       if (newAmount > totalTanpaIni) throw new Error('Nominal melebihi sisa tagihan!')
+      if (!Number.isFinite(newAmount) || newAmount <= 0) {
+        throw new Error('Nominal pembayaran harus lebih dari 0.')
+      }
 
       const { error: updateError } = await supabase.from('installment_payments')
         .update({ amount: newAmount, payment_date: editPaymentModal.date }).eq('id', payment.id)
       if (updateError) throw updateError
 
       const isLunas = newAmount === totalTanpaIni
-      await supabase.from('debts_receivables')
-        .update({ status: isLunas ? 'lunas' : 'belum_lunas' }).eq('id', parent.id)
+      const paymentsAfterEdit = (parent.installment_payments || []).map((item: {
+        id: string
+        amount: number
+        payment_date: string
+      }) =>
+        item.id === payment.id ? { ...item, amount: newAmount } : item
+      )
+      const paidInstallments = calculatePaidInstallments(
+        Number(parent.total_amount),
+        Number(parent.total_installments),
+        paymentsAfterEdit
+      )
+      const { error: parentError } = await supabase.from('debts_receivables')
+        .update({
+          paid_installments: paidInstallments,
+          status: isLunas ? 'lunas' : 'belum_lunas'
+        }).eq('id', parent.id)
+      if (parentError) throw parentError
 
       setActionModal({ isOpen: true, status: 'success', message: 'Perubahan cicilan berhasil disimpan!', targetId: '', parentData: null, actionType: null })
       setReloadTrigger(prev => prev + 1)
@@ -249,12 +283,22 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
 
       // LOGIKA JATUH TEMPO OTOMATIS MUNDUR 1 BULAN
       const prevDueDate = parent.due_date ? subtractOneMonth(parent.due_date) : null
+      const paymentsAfterDelete = (parent.installment_payments || []).filter(
+        (payment: { id: string }) => payment.id !== paymentId
+      )
+      const remainingAmount = getSisa(parent.total_amount, paymentsAfterDelete)
+      const paidInstallments = calculatePaidInstallments(
+        Number(parent.total_amount),
+        Number(parent.total_installments),
+        paymentsAfterDelete
+      )
 
-      await supabase.from('debts_receivables').update({
-        paid_installments: Math.max(0, parent.paid_installments - 1),
-        status: 'belum_lunas',
+      const { error: parentError } = await supabase.from('debts_receivables').update({
+        paid_installments: paidInstallments,
+        status: remainingAmount <= 0 ? 'lunas' : 'belum_lunas',
         due_date: prevDueDate // Kembalikan tanggal ke bulan sebelumnya
       }).eq('id', parent.id)
+      if (parentError) throw parentError
 
       setActionModal({ isOpen: true, status: 'success', message: 'Riwayat cicilan berhasil dihapus!', targetId: '', parentData: null, actionType: null })
       setReloadTrigger(prev => prev + 1) 
@@ -287,6 +331,12 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
               ) : (
                 data.map((row) => {
                   const sisaTagihan = getSisa(row.total_amount, row.installment_payments)
+                  const paidInstallments = calculatePaidInstallments(
+                    Number(row.total_amount),
+                    Number(row.total_installments),
+                    row.installment_payments || []
+                  )
+                  const isLunas = sisaTagihan <= 0
                   const isHutang = row.type === 'hutang'
                   
                   return (
@@ -300,9 +350,9 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
                       <td className="p-3 text-center text-gray-600">{row.due_date || '-'}</td>
                       <td className="p-3 text-right text-gray-600">{formatRupiah(row.total_amount)}</td>
                       <td className="p-3 text-right font-bold text-gray-800">{formatRupiah(sisaTagihan)}</td>
-                      <td className="p-3 text-center">{row.paid_installments} / {row.total_installments}</td>
+                      <td className="p-3 text-center">{paidInstallments} / {row.total_installments}</td>
                       <td className="p-3 text-center">
-                        {row.status === 'lunas' ? (
+                        {isLunas ? (
                            <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">Lunas</span>
                         ) : (
                            <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">Belum Lunas</span>
@@ -317,7 +367,7 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
 
                         <button 
                           onClick={() => { setPaymentModal(row); setPaymentAdmin(''); setPaymentAmount('') }}
-                          disabled={row.status === 'lunas'}
+                          disabled={isLunas}
                           className="p-1.5 bg-blue-100 text-blue-600 rounded hover:bg-blue-200 transition disabled:bg-gray-100 disabled:text-gray-400"
                           title="Bayar Cicilan"
                         ><CheckSquare size={16} /></button>
@@ -402,7 +452,7 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Nominal Pokok (Sisa: {formatRupiah(getSisa(paymentModal.total_amount, paymentModal.installment_payments))})</label>
-                <input type="number" required placeholder="Masukkan cicilan pokok..." value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} className="w-full p-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500" />
+                <input type="number" required min="1" placeholder="Masukkan cicilan pokok..." value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} className="w-full p-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Biaya Admin (Opsional)</label>
@@ -467,7 +517,7 @@ export default function TabelHutangPiutang({ refreshTrigger }: { refreshTrigger:
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Nominal Pokok</label>
-                <input type="number" required value={editPaymentModal.amount} onChange={(e) => setEditPaymentModal({...editPaymentModal, amount: e.target.value})} className="w-full p-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500" />
+                <input type="number" required min="1" value={editPaymentModal.amount} onChange={(e) => setEditPaymentModal({...editPaymentModal, amount: e.target.value})} className="w-full p-2 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500" />
               </div>
               <button type="submit" className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium">Simpan Perubahan</button>
             </form>
