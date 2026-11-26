@@ -18,36 +18,74 @@ export default function LoginPage() {
     setLoading(true)
     setError('')
 
-    // Mengubah NIK menjadi format email yang diterima Supabase
     const dummyEmail = `${nik}@keuangan.local`
 
     try {
       if (isLogin) {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: dummyEmail,
-          password,
+        const response = await fetch('/api/auth/family-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nik, password })
         })
-        if (error) throw error
+        const result: { access_token?: string; refresh_token?: string; error?: string } = await response.json()
+        if (!response.ok) throw new Error(result.error || 'Login gagal.')
+        if (!result.access_token || !result.refresh_token) {
+          throw new Error('Sesi login tidak valid.')
+        }
+
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: result.access_token,
+          refresh_token: result.refresh_token
+        })
+        if (sessionError) throw sessionError
         router.push('/')
         router.refresh()
       } else {
+        if (!/^\d{16}$/.test(nik)) throw new Error('NIK harus terdiri dari 16 angka.')
+        const checkResponse = await fetch('/api/auth/family-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nik, password, intent: 'check-registration' })
+        })
+        const checkResult: {
+          error?: string
+          access_token?: string
+          refresh_token?: string
+          familyAccount?: boolean
+        } = await checkResponse.json()
+        if (!checkResponse.ok) {
+          throw new Error(checkResult.error || 'NIK tidak dapat digunakan untuk pendaftaran.')
+        }
+        if (checkResult.familyAccount) {
+          if (!checkResult.access_token || !checkResult.refresh_token) {
+            throw new Error('Sesi login tidak valid.')
+          }
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token: checkResult.access_token,
+            refresh_token: checkResult.refresh_token
+          })
+          if (sessionError) throw sessionError
+          router.push('/')
+          router.refresh()
+          return
+        }
+
         const { data, error } = await supabase.auth.signUp({
           email: dummyEmail,
           password,
         })
         if (error) throw error
-        
-        // Simpan NIK ke tabel profile
-        if (data.user) {
-           await supabase.from('profiles').insert([
-             { id: data.user.id, nik: nik }
-           ])
-        }
+        if (!data.user) throw new Error('Akun tidak berhasil dibuat. Silakan coba lagi.')
+
+        const { error: profileError } = await supabase.from('profiles').insert([
+          { id: data.user.id, nik }
+        ])
+        if (profileError) throw profileError
         alert('Registrasi berhasil! Silakan login.')
         setIsLogin(true)
       }
-    } catch (err: any) {
-      setError(err.message)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat autentikasi.')
     } finally {
       setLoading(false)
     }
@@ -66,12 +104,15 @@ export default function LoginPage() {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">NIK (16 Digit)</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
               required
+              maxLength={16}
+              pattern="[0-9]{16}"
               className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
               placeholder="Masukkan NIK"
               value={nik}
-              onChange={(e) => setNik(e.target.value)}
+              onChange={(e) => setNik(e.target.value.replace(/\D/g, '').slice(0, 16))}
             />
           </div>
           <div>

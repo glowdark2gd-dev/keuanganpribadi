@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link';
-import { LayoutDashboard, TrendingDown, TrendingUp, Wallet, CreditCard, FileText, ArrowRightLeft, Scale } from 'lucide-react';
+import { LayoutDashboard, TrendingDown, TrendingUp, Wallet, CreditCard, FileText, ArrowRightLeft, Scale, UserRound } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 
 export default function Sidebar() {
@@ -16,6 +16,7 @@ export default function Sidebar() {
     { name: 'Langganan', icon: CreditCard, href: '/langganan' }, // <-- Menu Langganan ditambahkan di sini
     { name: 'Arus Kas', icon: FileText, href: '/arus-kas' },
     { name: 'Neraca', icon: Scale, href: '/neraca' }, // <-- Ikon Neraca diubah menjadi Scale
+    { name: 'Akun', icon: UserRound, href: '/akun' },
   ];
 
   return (

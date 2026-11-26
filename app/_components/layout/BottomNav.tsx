@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, TrendingUp, TrendingDown, Wallet, Menu, X, ArrowRightLeft, FileText, CreditCard, Scale } from 'lucide-react';
+import { LayoutDashboard, TrendingUp, TrendingDown, Wallet, Menu, X, ArrowRightLeft, FileText, CreditCard, Scale, UserRound } from 'lucide-react';
 
 export default function BottomNav() {
   const pathname = usePathname();
@@ -15,6 +15,7 @@ export default function BottomNav() {
     { name: 'Langganan', icon: CreditCard, href: '/langganan' }, // Menu Langganan ditambahkan
     { name: 'Arus Kas', icon: FileText, href: '/arus-kas' },
     { name: 'Neraca', icon: Scale, href: '/neraca' }, // Ikon Neraca diubah menjadi Scale
+    { name: 'Akun', icon: UserRound, href: '/akun' },
   ];
 
   return (

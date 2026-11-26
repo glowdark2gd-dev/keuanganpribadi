@@ -35,4 +35,4 @@ Jalankan SQL di `supabase/migrations/20261126111700_create_assets.sql` pada SQL 
 
 ## Deploy on Netlify
 
-Proyek ini sudah menggunakan `netlify.toml` dan plugin Next.js Netlify. Hubungkan repository ini ke Netlify, lalu atur environment variable `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` pada pengaturan site sebelum deploy.
+Jalankan migrasi Supabase sesuai urutan nama file di `supabase/migrations/` pada SQL Editor sebelum menggunakan fitur aset dan akun keluarga. Untuk Netlify, atur `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, dan `SUPABASE_SERVICE_ROLE_KEY` pada environment variables site. `SUPABASE_SERVICE_ROLE_KEY` hanya digunakan server untuk menyelesaikan login NIK keluarga; jangan pernah memberi awalan `NEXT_PUBLIC_` atau mengirimkannya ke browser.
