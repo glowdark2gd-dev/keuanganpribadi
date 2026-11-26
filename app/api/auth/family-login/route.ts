@@ -58,8 +58,13 @@ export async function POST(request: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
-    return json({ error: 'Layanan login belum dikonfigurasi.' }, 503)
+  if (!supabaseUrl || !anonKey) {
+    return json({ error: 'Layanan Supabase belum dikonfigurasi. Periksa URL dan anon key.' }, 503)
+  }
+  if (!serviceRoleKey) {
+    return json({
+      error: 'Login NIK keluarga belum dikonfigurasi. Tambahkan SUPABASE_SERVICE_ROLE_KEY di environment variables Netlify, lalu deploy ulang.'
+    }, 503)
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {

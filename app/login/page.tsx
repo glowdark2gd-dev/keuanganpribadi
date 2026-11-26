@@ -31,6 +31,9 @@ export default function LoginPage() {
           router.refresh()
           return
         }
+        if (primaryLoginError.code !== 'invalid_credentials') {
+          throw primaryLoginError
+        }
 
         const response = await fetch('/api/auth/family-login', {
           method: 'POST',
