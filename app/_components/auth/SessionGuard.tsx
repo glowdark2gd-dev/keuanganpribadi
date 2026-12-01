@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { LoaderCircle } from 'lucide-react'
 import { createClient } from '../../_utils/supabase/client'
@@ -12,20 +12,27 @@ export default function SessionGuard({ children }: { children: React.ReactNode }
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const checking = useRef(false)
 
   useEffect(() => {
     if (pathname === '/login') return
 
     let active = true
+    let checking = false
     const verifySession = async () => {
-      if (checking.current) return
-      checking.current = true
+      if (checking) return
+      checking = true
 
       try {
+        const { error: authStateError } = await supabase.auth.getSession()
+        if (authStateError) console.error('Could not restore the browser auth session:', authStateError.message)
+        if (!active) return
+
         const response = await fetch('/api/auth/session', { cache: 'no-store' })
+        if (!active) return
+
         if (response.status === 401) {
           const result = await response.json().catch(() => ({})) as { reason?: string }
+          if (!active) return
           try {
             sessionStorage.setItem(
               'login_notice',
@@ -43,6 +50,7 @@ export default function SessionGuard({ children }: { children: React.ReactNode }
           } catch (cleanupError) {
             console.error('Could not contact the app session cleanup endpoint:', cleanupError)
           }
+          if (!active) return
           const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
           if (signOutError) console.error('Could not clear the local auth session:', signOutError.message)
           if (active) router.replace('/login')
@@ -64,7 +72,7 @@ export default function SessionGuard({ children }: { children: React.ReactNode }
           setError(cause instanceof Error ? cause.message : 'Sesi tidak dapat diverifikasi. Coba lagi.')
         }
       } finally {
-        checking.current = false
+        checking = false
       }
     }
 
