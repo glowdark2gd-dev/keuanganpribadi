@@ -36,23 +36,17 @@ export default function FormPengeluaran({ onSukses }: { onSukses: () => void }) 
 
       let proofUrl = ''
 
-      // UPLOAD FOTO KWITANSI KE SUPABASE STORAGE
       if (file) {
-        const fileExt = file.name.split('.').pop()
-        const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`
-        const filePath = `pengeluaran/${fileName}`
-
-        const { error: uploadError } = await supabase.storage
-          .from('nota-keuangan')
-          .upload(filePath, file)
-
-        if (uploadError) throw new Error('Gagal unggah foto: ' + uploadError.message)
-
-        const { data: publicUrlData } = supabase.storage
-          .from('nota-keuangan')
-          .getPublicUrl(filePath)
-
-        proofUrl = publicUrlData.publicUrl
+        const uploadResponse = await fetch('/api/proofs/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': file.type },
+          body: file,
+        })
+        const uploadResult = await uploadResponse.json() as { key?: string; error?: string }
+        if (!uploadResponse.ok || !uploadResult.key) {
+          throw new Error(uploadResult.error || 'Gagal mengunggah foto.')
+        }
+        proofUrl = `r2:${uploadResult.key}`
       }
 
       // SIMPAN DATA KE DATABASE DENGAN TYPE 'pengeluaran'
@@ -119,7 +113,7 @@ export default function FormPengeluaran({ onSukses }: { onSukses: () => void }) 
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Foto Kwitansi/Nota (Opsional)</label>
-              <input id="file-upload-pengeluaran" type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} className="w-full p-2 border rounded-lg text-sm" />
+              <input id="file-upload-pengeluaran" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => setFile(e.target.files?.[0] || null)} className="w-full p-2 border rounded-lg text-sm" />
             </div>
           </div>
 

@@ -36,3 +36,5 @@ Jalankan SQL di `supabase/migrations/20261126111700_create_assets.sql` pada SQL 
 ## Deploy on Netlify
 
 Jalankan migrasi Supabase sesuai urutan nama file di `supabase/migrations/` pada SQL Editor sebelum menggunakan fitur aset dan akun keluarga. Untuk Netlify, atur `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, dan `SUPABASE_SERVICE_ROLE_KEY` pada environment variables site. `SUPABASE_SERVICE_ROLE_KEY` hanya digunakan server untuk menyelesaikan login NIK keluarga; jangan pernah memberi awalan `NEXT_PUBLIC_` atau mengirimkannya ke browser.
+
+Bukti transaksi baru disimpan di bucket Cloudflare R2 privat `keuanganku`. Atur `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, dan `R2_BUCKET_NAME=keuanganku` sebagai environment variables server di Netlify, lalu deploy ulang. Token R2 sebaiknya hanya memiliki izin baca/tulis objek pada bucket tersebut. Jangan gunakan awalan `NEXT_PUBLIC_` untuk kredensial R2 atau mengirimkannya ke browser. Upload bukti menerima gambar JPG, PNG, WebP, atau GIF hingga 5 MB. Bukti lama yang URL-nya tersimpan di Supabase tetap dapat dibuka dan tidak otomatis dipindahkan.

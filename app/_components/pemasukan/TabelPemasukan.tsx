@@ -146,7 +146,7 @@ export default function TabelPemasukan({ refreshTrigger }: { refreshTrigger: num
                     <td className="p-3 text-right font-bold text-green-600">{formatRupiah(row.amount)}</td>
                     <td className="p-3 text-center">
                       {row.proof_url ? (
-                        <a href={row.proof_url} target="_blank" rel="noopener noreferrer" className="text-xs bg-blue-100 hover:bg-blue-200 text-blue-700 px-2 py-1 rounded transition">
+                        <a href={typeof row.proof_url === 'string' && row.proof_url.startsWith('r2:') ? `/api/proofs?key=${encodeURIComponent(row.proof_url.slice(3))}` : row.proof_url} target="_blank" rel="noopener noreferrer" className="text-xs bg-blue-100 hover:bg-blue-200 text-blue-700 px-2 py-1 rounded transition">
                           Lihat
                         </a>
                       ) : (
