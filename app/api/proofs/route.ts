@@ -1,6 +1,6 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
-import { getR2Client, getR2Config } from '../../_utils/r2'
+import { getR2Client, getR2Config, isOwnedProofKey } from '../../_utils/r2'
 import { createClient } from '../../_utils/supabase/server'
 
 export const runtime = 'nodejs'
@@ -20,14 +20,7 @@ export async function GET(request: Request) {
     }
 
     const key = new URL(request.url).searchParams.get('key')
-    const [ownerId, filename, ...extraSegments] = key?.split('/') ?? []
-    if (
-      !key ||
-      ownerId !== user.id ||
-      extraSegments.length > 0 ||
-      !filename ||
-      !/^[0-9a-f-]{36}\.(jpg|png|webp|gif)$/i.test(filename)
-    ) {
+    if (!key || !isOwnedProofKey(key, user.id)) {
       return Response.json({ error: 'Bukti tidak ditemukan.' }, { status: 404 })
     }
 

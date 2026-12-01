@@ -30,3 +30,13 @@ export function getR2Client() {
 
   return client
 }
+
+export function isOwnedProofKey(key: string, userId: string) {
+  const [ownerId, filename, ...extraSegments] = key.split('/')
+
+  return (
+    ownerId === userId &&
+    extraSegments.length === 0 &&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(jpg|png|webp|gif)$/i.test(filename || '')
+  )
+}

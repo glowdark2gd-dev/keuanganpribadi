@@ -68,12 +68,14 @@ export default function TabelPemasukan({ refreshTrigger }: { refreshTrigger: num
     setActionModal({ ...actionModal, status: 'loading', message: 'Sedang menghapus data...' })
     
     try {
-      const { error } = await supabase
-        .from('transactions')
-        .delete()
-        .eq('id', actionModal.targetId)
+      const response = await fetch('/api/transactions', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: actionModal.targetId }),
+      })
+      const result = await response.json() as { error?: string }
 
-      if (error) throw error
+      if (!response.ok) throw new Error(result.error || 'Gagal menghapus transaksi.')
       
       setActionModal({ isOpen: true, status: 'success', message: 'Data berhasil dihapus!', targetId: '' })
       setReloadTrigger(prev => prev + 1)
