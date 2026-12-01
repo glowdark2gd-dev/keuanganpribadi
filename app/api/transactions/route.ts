@@ -1,4 +1,5 @@
 import { DeleteObjectCommand } from '@aws-sdk/client-s3'
+import { getActiveLoginSession } from '../../_utils/auth/session'
 import { getR2Client, getR2Config, isOwnedProofKey } from '../../_utils/r2'
 import { createClient } from '../../_utils/supabase/server'
 
@@ -8,8 +9,12 @@ const json = (body: object, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 
 export async function DELETE(request: Request) {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    return json({ error: 'Supabase belum dikonfigurasi.' }, 503)
+  const activeSession = await getActiveLoginSession()
+  if (activeSession.status === 'unauthenticated' || activeSession.status === 'inactive') {
+    return json({ error: 'Sesi login berakhir atau telah dipindahkan ke perangkat lain.' }, 401)
+  }
+  if (activeSession.status === 'unavailable') {
+    return json({ error: activeSession.message }, 503)
   }
 
   let body: unknown
@@ -26,14 +31,12 @@ export async function DELETE(request: Request) {
 
   try {
     const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) return json({ error: 'Silakan login kembali.' }, 401)
 
     const { data: transaction, error: lookupError } = await supabase
       .from('transactions')
       .select('id, proof_url')
       .eq('id', id)
-      .eq('user_id', user.id)
+      .eq('user_id', activeSession.session.userId)
       .maybeSingle()
 
     if (lookupError) {
@@ -44,7 +47,7 @@ export async function DELETE(request: Request) {
 
     if (typeof transaction.proof_url === 'string' && transaction.proof_url.startsWith('r2:')) {
       const key = transaction.proof_url.slice(3)
-      if (!isOwnedProofKey(key, user.id)) {
+      if (!isOwnedProofKey(key, activeSession.session.userId)) {
         console.error('Invalid R2 proof key on transaction:', transaction.id)
         return json({ error: 'Referensi file bukti tidak valid. Transaksi belum dihapus.' }, 500)
       }
@@ -71,7 +74,7 @@ export async function DELETE(request: Request) {
       .from('transactions')
       .delete()
       .eq('id', id)
-      .eq('user_id', user.id)
+      .eq('user_id', activeSession.session.userId)
       .select('id')
       .maybeSingle()
 

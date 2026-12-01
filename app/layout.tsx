@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google'
 import './globals.css'
 import Sidebar from './_components/layout/Sidebar'
 import BottomNav from './_components/layout/BottomNav'
+import SessionGuard from './_components/auth/SessionGuard'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -26,7 +27,7 @@ export default function RootLayout({
           {/* Konten Halaman */}
           {/* KUNCI PERBAIKAN: Ditambahkan md:ml-64 di sini */}
           <main className="flex-1 overflow-y-auto pb-20 md:pb-0 md:ml-64">
-            {children}
+            <SessionGuard>{children}</SessionGuard>
           </main>
 
           {/* Navigasi Bawah Mobile */}

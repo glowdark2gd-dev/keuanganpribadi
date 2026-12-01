@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import { createClient } from '../_utils/supabase/client'
 import { useRouter } from 'next/navigation'
 
@@ -10,13 +11,64 @@ export default function LoginPage() {
   const [isLogin, setIsLogin] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const router = useRouter()
   const supabase = createClient()
+
+  useEffect(() => {
+    let timer: number | undefined
+    try {
+      const message = sessionStorage.getItem('login_notice')
+      if (message) {
+        sessionStorage.removeItem('login_notice')
+        timer = window.setTimeout(() => setNotice(message), 0)
+      }
+    } catch (storageError) {
+      console.error('Could not read the session notice:', storageError)
+    }
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [])
+
+  const registerAppSession = async (loginNik: string, intent?: 'signup') => {
+    const response = await fetch('/api/auth/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nik: loginNik, ...(intent ? { intent } : {}) }),
+    })
+    const result: { error?: string } = await response.json()
+    if (!response.ok) throw new Error(result.error || 'Sesi login tidak dapat dibuat.')
+  }
+
+  const clearLocalSession = async () => {
+    try {
+      const response = await fetch('/api/auth/session', { method: 'DELETE' })
+      if (!response.ok) console.error('Could not remove the incomplete app session.')
+    } catch (cleanupError) {
+      console.error('Could not contact the app session cleanup endpoint:', cleanupError)
+    }
+
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+    if (signOutError) console.error('Could not clear the local auth session:', signOutError.message)
+  }
+
+  const enterApp = async (loginNik: string) => {
+    try {
+      await registerAppSession(loginNik)
+      router.replace('/')
+      router.refresh()
+    } catch (cause) {
+      await clearLocalSession()
+      throw cause
+    }
+  }
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
     setError('')
+    setNotice('')
 
     const dummyEmail = `${nik}@keuangan.local`
 
@@ -27,8 +79,7 @@ export default function LoginPage() {
           password
         })
         if (!primaryLoginError) {
-          router.push('/')
-          router.refresh()
+          await enterApp(nik)
           return
         }
         if (primaryLoginError.code !== 'invalid_credentials') {
@@ -51,8 +102,7 @@ export default function LoginPage() {
           refresh_token: result.refresh_token
         })
         if (sessionError) throw sessionError
-        router.push('/')
-        router.refresh()
+        await enterApp(nik)
       } else {
         if (!/^\d{16}$/.test(nik)) throw new Error('NIK harus terdiri dari 16 angka.')
         const checkResponse = await fetch('/api/auth/family-login', {
@@ -78,8 +128,7 @@ export default function LoginPage() {
             refresh_token: checkResult.refresh_token
           })
           if (sessionError) throw sessionError
-          router.push('/')
-          router.refresh()
+          await enterApp(nik)
           return
         }
 
@@ -89,13 +138,19 @@ export default function LoginPage() {
         })
         if (error) throw error
         if (!data.user) throw new Error('Akun tidak berhasil dibuat. Silakan coba lagi.')
+        if (!data.session) {
+          throw new Error('Akun dibuat, tetapi sesi belum aktif. Masuk setelah proses konfirmasi email selesai.')
+        }
 
-        const { error: profileError } = await supabase.from('profiles').insert([
-          { id: data.user.id, nik }
-        ])
-        if (profileError) throw profileError
-        alert('Registrasi berhasil! Silakan login.')
-        setIsLogin(true)
+        try {
+          await registerAppSession(nik, 'signup')
+        } catch (cause) {
+          await clearLocalSession()
+          throw cause
+        }
+
+        router.replace('/')
+        router.refresh()
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat autentikasi.')
@@ -112,6 +167,7 @@ export default function LoginPage() {
         </h1>
         
         {error && <div className="bg-red-100 text-red-600 p-3 rounded mb-4 text-sm">{error}</div>}
+        {notice && <div role="status" className="mb-4 rounded bg-blue-50 p-3 text-sm text-blue-700">{notice}</div>}
 
         <form onSubmit={handleAuth} className="space-y-4">
           <div>
@@ -144,7 +200,12 @@ export default function LoginPage() {
             disabled={loading}
             className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition disabled:bg-blue-300"
           >
-            {loading ? 'Memproses...' : (isLogin ? 'Masuk' : 'Daftar')}
+            {loading ? (
+              <span className="inline-flex items-center justify-center gap-2">
+                <LoaderCircle size={18} className="animate-spin" />
+                {isLogin ? 'Memeriksa akun...' : 'Membuat akun...'}
+              </span>
+            ) : (isLogin ? 'Masuk' : 'Daftar')}
           </button>
         </form>
 

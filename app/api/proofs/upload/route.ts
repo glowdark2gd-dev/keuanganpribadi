@@ -1,6 +1,6 @@
 import { PutObjectCommand } from '@aws-sdk/client-s3'
+import { getActiveLoginSession } from '../../../_utils/auth/session'
 import { getR2Client, getR2Config } from '../../../_utils/r2'
-import { createClient } from '../../../_utils/supabase/server'
 
 export const runtime = 'nodejs'
 
@@ -17,13 +17,13 @@ const json = (body: object, status = 200) =>
 
 export async function POST(request: Request) {
   try {
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      return json({ error: 'Supabase belum dikonfigurasi.' }, 503)
+    const activeSession = await getActiveLoginSession()
+    if (activeSession.status === 'unauthenticated' || activeSession.status === 'inactive') {
+      return json({ error: 'Sesi login berakhir atau telah dipindahkan ke perangkat lain.' }, 401)
     }
-
-    const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) return json({ error: 'Silakan login kembali.' }, 401)
+    if (activeSession.status === 'unavailable') {
+      return json({ error: activeSession.message }, 503)
+    }
 
     let config: ReturnType<typeof getR2Config>
     try {
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
       offset += chunk.byteLength
     }
 
-    const key = `${user.id}/${crypto.randomUUID()}.${extension}`
+    const key = `${activeSession.session.userId}/${crypto.randomUUID()}.${extension}`
     await getR2Client().send(new PutObjectCommand({
       Bucket: config.bucket,
       Key: key,

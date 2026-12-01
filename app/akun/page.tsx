@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { createClient } from '../_utils/supabase/client'
-import { LogOut, Plus, Trash2, UserRound } from 'lucide-react'
+import { LoaderCircle, LogOut, Plus, Trash2, UserRound } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 type FamilyNik = {
@@ -30,6 +30,7 @@ export default function AkunPage() {
   const [newFamilyNik, setNewFamilyNik] = useState('')
   const [loading, setLoading] = useState(true)
   const [processing, setProcessing] = useState(false)
+  const [processingAction, setProcessingAction] = useState<'save-profile' | 'add-family' | 'remove-family' | 'sign-out' | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -74,6 +75,7 @@ export default function AkunPage() {
   const handleProfileSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setProcessing(true)
+    setProcessingAction('save-profile')
     setError('')
     setNotice('')
     try {
@@ -86,12 +88,14 @@ export default function AkunPage() {
       setError(`Gagal menyimpan profil: ${cause instanceof Error ? cause.message : 'Kesalahan tidak diketahui.'}`)
     } finally {
       setProcessing(false)
+      setProcessingAction(null)
     }
   }
 
   const handleAddFamilyNik = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setProcessing(true)
+    setProcessingAction('add-family')
     setError('')
     setNotice('')
 
@@ -128,12 +132,14 @@ export default function AkunPage() {
       setError(`Gagal menambahkan NIK keluarga: ${getErrorMessage(cause)}`)
     } finally {
       setProcessing(false)
+      setProcessingAction(null)
     }
   }
 
   const handleRemoveFamilyNik = async (familyNik: FamilyNik) => {
     if (!window.confirm(`Hapus NIK keluarga ${familyNik.nik}? NIK ini tidak dapat digunakan untuk login lagi.`)) return
     setProcessing(true)
+    setProcessingAction('remove-family')
     setError('')
     setNotice('')
 
@@ -151,19 +157,26 @@ export default function AkunPage() {
       setError(`Gagal menghapus NIK keluarga: ${cause instanceof Error ? cause.message : 'Kesalahan tidak diketahui.'}`)
     } finally {
       setProcessing(false)
+      setProcessingAction(null)
     }
   }
 
   const handleSignOut = async () => {
     setProcessing(true)
+    setProcessingAction('sign-out')
     try {
-      const { error: signOutError } = await supabase.auth.signOut()
+      const response = await fetch('/api/auth/session', { method: 'DELETE' })
+      const result: { error?: string } = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Sesi tidak dapat diakhiri.')
+
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
       if (signOutError) throw signOutError
       router.replace('/login')
       router.refresh()
     } catch (cause) {
       setError(`Gagal keluar: ${cause instanceof Error ? cause.message : 'Kesalahan tidak diketahui.'}`)
       setProcessing(false)
+      setProcessingAction(null)
     }
   }
 
@@ -203,7 +216,9 @@ export default function AkunPage() {
             <input value={primaryNik} readOnly className="mt-1 w-full rounded-lg border bg-gray-50 p-2.5 text-gray-600" />
           </label>
           <button type="submit" disabled={processing} className="rounded-lg bg-slate-800 px-4 py-2 font-semibold text-white hover:bg-slate-900 disabled:opacity-50">
-            Simpan Profil
+            {processingAction === 'save-profile' ? (
+              <span className="inline-flex items-center gap-2"><LoaderCircle size={16} className="animate-spin" /> Menyimpan...</span>
+            ) : 'Simpan Profil'}
           </button>
         </form>
       </section>
@@ -228,7 +243,9 @@ export default function AkunPage() {
             className="min-w-0 flex-1 rounded-lg border p-2.5 outline-none focus:ring-2 focus:ring-blue-500"
           />
           <button type="submit" disabled={processing} className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
-            <Plus size={18} /> Tambahkan NIK
+            {processingAction === 'add-family'
+              ? <><LoaderCircle size={18} className="animate-spin" /> Menambahkan...</>
+              : <><Plus size={18} /> Tambahkan NIK</>}
           </button>
         </form>
 
@@ -245,7 +262,9 @@ export default function AkunPage() {
                   onClick={() => handleRemoveFamilyNik(familyNik)}
                   aria-label={`Hapus NIK ${familyNik.nik}`}
                   className="rounded-lg bg-red-50 p-2 text-red-700 hover:bg-red-100 disabled:opacity-50"
-                ><Trash2 size={16} /></button>
+                >{processingAction === 'remove-family'
+                  ? <LoaderCircle size={16} className="animate-spin" />
+                  : <Trash2 size={16} />}</button>
               </li>
             ))}
           </ul>
@@ -258,7 +277,9 @@ export default function AkunPage() {
         onClick={handleSignOut}
         className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-4 py-2.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
       >
-        <LogOut size={18} /> Keluar
+        {processingAction === 'sign-out'
+          ? <><LoaderCircle size={18} className="animate-spin" /> Mengakhiri sesi...</>
+          : <><LogOut size={18} /> Keluar</>}
       </button>
     </div>
   )
